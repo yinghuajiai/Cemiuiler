@@ -49,10 +49,28 @@ public class ResourcesHook {
     public ResourcesHook() {
     }
 
+    private static boolean isSystemServerProcess() {
+        try {
+            String name = (String) XposedHelpers.callStaticMethod(
+                    Class.forName("android.app.ActivityThread"), "currentProcessName");
+            return "system_server".equals(name) || "android".equals(name);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void applyHooks() {
         if (hooksApplied) return;
         hooksApplied = true;
-        Helpers.findAndHookMethod(Resources.class, "getInteger", int.class, mReplaceHook);
+        // Workaround: in system_server, hooking Resources.getInteger(int) can crash system_server
+        // with "Check failed: new_size > max_entries_ (new_size=512, max_entries_=512)" in
+        // art::IndirectReferenceTable::Resize <- JNI PushLocalFrame, because it is called from JNI:
+        // NativeInputManager::getReaderConfiguration() ->
+        // InputManagerService.getVirtualKeyQuietTimeMillis() -> Resources.getInteger().
+        // The system-framework replacements are only bool/array based, so skip getInteger there.
+        if (!isSystemServerProcess()) {
+            Helpers.findAndHookMethod(Resources.class, "getInteger", int.class, mReplaceHook);
+        }
         Helpers.findAndHookMethod(Resources.class, "getLayout", int.class, mReplaceHook);
         Helpers.findAndHookMethod(Resources.class, "getFraction", int.class, int.class, int.class, mReplaceHook);
         Helpers.findAndHookMethod(Resources.class, "getBoolean", int.class, mReplaceHook);
