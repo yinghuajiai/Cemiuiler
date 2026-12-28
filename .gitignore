@@ -12,3 +12,7 @@ local.properties
 /app/beta
 /app/canary
 /app/debug
+
+key.jks
+signing.properties
+local.properties
