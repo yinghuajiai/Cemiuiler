@@ -50,13 +50,22 @@ public class ResourcesHook {
     }
 
     private static boolean isSystemServerProcess() {
-        try {
-            String name = (String) XposedHelpers.callStaticMethod(
-                    Class.forName("android.app.ActivityThread"), "currentProcessName");
-            return "system_server".equals(name) || "android".equals(name);
-        } catch (Throwable t) {
-            return false;
+        // Note: ActivityThread.currentProcessName() returns null in system_server because
+        // mBoundApplication is null there, so read /proc/self/cmdline instead.
+        try (java.io.FileInputStream fis = new java.io.FileInputStream("/proc/self/cmdline")) {
+            byte[] buf = new byte[64];
+            int n = fis.read(buf);
+            if (n > 0) {
+                String s = new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+                int zero = s.indexOf('\0');
+                if (zero >= 0) s = s.substring(0, zero);
+                if ("system_server".equals(s) || "android".equals(s)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
         }
+        return false;
     }
 
     private void applyHooks() {
